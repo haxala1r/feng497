@@ -7,6 +7,9 @@
 #define AP_PASS "12345678"
 #define DEFAULT_SPEED 180
 
+// Failsafe: stop if no valid request arrives within this time.
+#define WATCHDOG_MS 500
+
 // Motor pins. One DRV8833 per side; on each driver AIN1/BIN1 and
 // AIN2/BIN2 are tied together so both motors of a side get the same signal.
 // The nSLEEP pins of both drivers are tied to NSLEEP_PIN.
@@ -28,6 +31,9 @@ enum direction {
 enum state currentState = STOPPED;
 enum direction currentDirection;
 int currentSpeed = DEFAULT_SPEED;
+
+// millis() of the last valid request. Every known endpoint feeds it.
+unsigned long lastFeed = 0;
 
 // web server
 WiFiServer server(80);
@@ -223,14 +229,18 @@ void handleClient(WiFiClient& client) {
   }
 
   if (strcmp(path, "/ping") == 0) {
+    lastFeed = millis();
     sendHeaders(client, 204, "No Content");
     client.println();
   } else if (strcmp(path, "/move") == 0) {
+    lastFeed = millis();
     handleMove(client, query);
   } else if (strcmp(path, "/stop") == 0) {
+    lastFeed = millis();
     stop();
     sendState(client);
   } else if (strcmp(path, "/status") == 0) {
+    lastFeed = millis();
     sendState(client);
   } else {
     sendError(client, 404, "Not Found");
@@ -239,6 +249,9 @@ void handleClient(WiFiClient& client) {
 
 
 void loop() {
+  // Unsigned subtraction keeps this correct across millis() overflow.
+  if (currentState == MOVING && millis() - lastFeed > WATCHDOG_MS)
+    stop();
   WiFiClient client = server.available();
   if (client) {
     handleClient(client);
