@@ -1,5 +1,6 @@
 #include <SPI.h>
 #include <WiFiNINA.h>
+#include <Arduino_LSM6DS3.h>
 
 #define BUFFER_SIZE 512
 #define READ_TIMEOUT_MS 200
@@ -19,6 +20,11 @@
 #define RIGHT_IN2 10
 #define NSLEEP_PIN 4
 
+// Tilt beyond this (pitch or roll, degrees) sets rollover_warning.
+#define ROLLOVER_DEG 45
+// Low-pass factor for the accelerometer (0..1, lower = smoother).
+#define ACCEL_ALPHA 0.2
+
 enum state {
   STOPPED,
   MOVING
@@ -34,6 +40,10 @@ int currentSpeed = DEFAULT_SPEED;
 
 // millis() of the last valid request. Every known endpoint feeds it.
 unsigned long lastFeed = 0;
+
+// Filtered acceleration in g. Starts out level.
+bool imuOk = false;
+float ax = 0, ay = 0, az = 1;
 
 // web server
 WiFiServer server(80);
@@ -81,6 +91,21 @@ void drive(enum direction dir, int speed) {
   currentSpeed = speed;
 }
 
+// Low-pass filters the accelerometer to smooth out drive vibration.
+void updateImu() {
+  float x, y, z;
+  if (!imuOk || !IMU.accelerationAvailable() || !IMU.readAcceleration(x, y, z))
+    return;
+  ax += ACCEL_ALPHA * (x - ax);
+  ay += ACCEL_ALPHA * (y - ay);
+  az += ACCEL_ALPHA * (z - az);
+}
+
+// Angles in degrees, assuming the board is mounted flat. Swap axes here
+// if it is mounted differently.
+float pitch() { return atan2(-ax, sqrt(ay * ay + az * az)) * RAD_TO_DEG; }
+float roll() { return atan2(ay, az) * RAD_TO_DEG; }
+
 void setup() {
   pinMode(LEFT_IN1, OUTPUT);
   pinMode(LEFT_IN2, OUTPUT);
@@ -88,6 +113,10 @@ void setup() {
   pinMode(RIGHT_IN2, OUTPUT);
   pinMode(NSLEEP_PIN, OUTPUT);
   stop();
+
+  // Sensors are optional: the robot still drives if they fail, and
+  // /status reports null for their values.
+  imuOk = IMU.begin();
 
   if (WiFi.status() == WL_NO_MODULE) {
     // no wifi module. do not continue
@@ -131,6 +160,14 @@ void sendState(WiFiClient& client) {
   } else {
     s += String("\"moving\", \"dir\": \"") + DIR_NAMES[currentDirection] +
          "\", \"speed\": " + currentSpeed;
+  }
+  if (imuOk) {
+    float p = pitch(), r = roll();
+    bool warn = fabs(p) > ROLLOVER_DEG || fabs(r) > ROLLOVER_DEG;
+    s += String(", \"pitch\": ") + String(p, 1) + ", \"roll\": " + String(r, 1) +
+         ", \"rollover_warning\": " + (warn ? "true" : "false");
+  } else {
+    s += ", \"pitch\": null, \"roll\": null, \"rollover_warning\": null";
   }
   s += " }";
   respond(client, 200, "OK", s);
@@ -244,6 +281,7 @@ void loop() {
   // Unsigned subtraction keeps this correct across millis() overflow.
   if (currentState == MOVING && millis() - lastFeed > WATCHDOG_MS)
     stop();
+  updateImu();
   WiFiClient client = server.available();
   if (client) {
     handleClient(client);
