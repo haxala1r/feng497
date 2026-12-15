@@ -14,7 +14,21 @@ README.md   # Project overview, workflow, and API contract
 
 The Arduino Nano 33 IoT runs in Wi-Fi Access Point (AP) mode and hosts a lightweight HTTP server at `http://192.168.4.1`. Because the web page is opened separately from the Arduino, every response from the Arduino must include the header `Access-Control-Allow-Origin: *` so browsers do not block the requests.
 
-To account for signal loss in rubble, the firmware uses a watchdog failsafe. If no movement or heartbeat request is received for 500 ms, the Arduino automatically cuts power to both motor drivers and enters the `stopped` state.
+To account for signal loss in rubble, the firmware uses a watchdog failsafe. Every valid request (any endpoint below) feeds the watchdog. If no valid request is received for 500 ms, the Arduino automatically cuts power to both motor drivers and enters the `stopped` state. While the robot is in use, the web interface should send `/ping` (or any other request) at least every 250 ms.
+
+## Motor Wiring
+
+Two DRV8833 drivers, one per side. On each driver AIN1/BIN1 and AIN2/BIN2 are tied together, so both motors of a side receive the same signal. The nSLEEP pins of both drivers are tied together.
+
+| Signal | Nano 33 IoT pin |
+|---|---|
+| Left IN1 (AIN1+BIN1) | D5 |
+| Left IN2 (AIN2+BIN2) | D6 |
+| Right IN1 (AIN1+BIN1) | D9 |
+| Right IN2 (AIN2+BIN2) | D10 |
+| nSLEEP (both drivers) | D4 |
+
+If a side turns the wrong way, swap that side's motor leads (or IN1/IN2).
 
 ## API Contract
 
@@ -23,7 +37,7 @@ Base URL: `http://192.168.4.1`
 ### 1. Drive Control
 `GET /move?dir=<direction>&speed=<0-255>`
 
-Controls the four wheels via the two motor drivers. Valid values for `dir` are `forward`, `backward`, `left`, and `right`. The `speed` parameter is optional and defaults to `180`.
+Controls the four wheels via the two motor drivers. Valid values for `dir` are `forward`, `backward`, `left`, and `right`. The `speed` parameter is optional and defaults to `180`; values outside 0-255 are clamped. A missing or invalid `dir` returns `400` with `{ "ok": false }`. Unknown paths return `404`.
 
 Response (200 OK):
 ```json
@@ -48,7 +62,12 @@ Response (200 OK):
 }
 ```
 
-### 3. Robot Status
+### 3. Heartbeat
+`GET /ping`
+
+Feeds the watchdog without changing anything. Returns `204 No Content` with no body, so it is as cheap as possible to call frequently.
+
+### 4. Robot Status
 `GET /status`
 
 Returns lightweight telemetry for frequent polling, including the current drive state, IMU tilt readings (in degrees), and the highest temperature currently seen by the AMG8833 (in Celsius) for quick heat alerts.
@@ -64,7 +83,7 @@ Response (200 OK):
 }
 ```
 
-### 4. Thermal Array Data
+### 5. Thermal Array Data
 `GET /thermal`
 
 Returns the full 8x8 temperature grid from the AMG8833 as a flat array of 64 values in Celsius (row by row, top-left to bottom-right). We keep this separate from `/status` to avoid unnecessary bandwidth overhead.
