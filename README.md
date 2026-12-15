@@ -30,9 +30,20 @@ Two DRV8833 drivers, one per side. On each driver AIN1/BIN1 and AIN2/BIN2 are ti
 
 If a side turns the wrong way, swap that side's motor leads (or IN1/IN2).
 
+The AMG8833 connects to the I2C pins (A4 = SDA, A5 = SCL) alongside the built-in IMU; their addresses (0x69 and 0x6A) do not clash. Pitch and roll assume the board is mounted flat; adjust `pitch()`/`roll()` in the sketch otherwise.
+
+## Building
+
+```sh
+arduino-cli lib install WiFiNINA Arduino_LSM6DS3 "Adafruit AMG88xx Library"
+arduino-cli compile -b arduino:samd:nano_33_iot firmware/main
+```
+
 ## API Contract
 
 Base URL: `http://192.168.4.1`
+
+`/move`, `/stop` and `/status` all return the same state object (see [Robot Status](#4-robot-status)); the examples below are shortened.
 
 ### 1. Drive Control
 `GET /move?dir=<direction>&speed=<0-255>`
@@ -75,7 +86,10 @@ Returns lightweight telemetry for frequent polling, including the current drive 
 Response (200 OK):
 ```json
 {
-  "state": "stopped",
+  "ok": true,
+  "state": "moving",
+  "dir": "forward",
+  "speed": 180,
   "pitch": 4.2,
   "roll": -1.8,
   "rollover_warning": false,
@@ -83,10 +97,12 @@ Response (200 OK):
 }
 ```
 
+`dir` and `speed` are only present while `state` is `moving`. `rollover_warning` is `true` when pitch or roll exceeds 45°. If the IMU or AMG8833 failed to initialise, their fields are `null`; the robot still drives.
+
 ### 5. Thermal Array Data
 `GET /thermal`
 
-Returns the full 8x8 temperature grid from the AMG8833 as a flat array of 64 values in Celsius (row by row, top-left to bottom-right). We keep this separate from `/status` to avoid unnecessary bandwidth overhead.
+Returns the full 8x8 temperature grid from the AMG8833 as a flat array of 64 values in Celsius (row by row, top-left to bottom-right). We keep this separate from `/status` to avoid unnecessary bandwidth overhead. Returns `503` with `{ "ok": false }` if the sensor is not available.
 
 Response (200 OK):
 ```json
