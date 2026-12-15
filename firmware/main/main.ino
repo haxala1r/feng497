@@ -1,6 +1,7 @@
 #include <SPI.h>
 #include <WiFiNINA.h>
 #include <Arduino_LSM6DS3.h>
+#include <Adafruit_AMG88xx.h>
 
 #define BUFFER_SIZE 512
 #define READ_TIMEOUT_MS 200
@@ -24,6 +25,8 @@
 #define ROLLOVER_DEG 45
 // Low-pass factor for the accelerometer (0..1, lower = smoother).
 #define ACCEL_ALPHA 0.2
+// The AMG8833 produces 10 frames per second.
+#define THERMAL_INTERVAL_MS 100
 
 enum state {
   STOPPED,
@@ -44,6 +47,13 @@ unsigned long lastFeed = 0;
 // Filtered acceleration in g. Starts out level.
 bool imuOk = false;
 float ax = 0, ay = 0, az = 1;
+
+// Latest AMG8833 frame in Celsius, row by row.
+Adafruit_AMG88xx amg;
+bool amgOk = false;
+float pixels[AMG88xx_PIXEL_ARRAY_SIZE];
+float maxTemp = 0;
+unsigned long lastThermal = 0;
 
 // web server
 WiFiServer server(80);
@@ -106,6 +116,16 @@ void updateImu() {
 float pitch() { return atan2(-ax, sqrt(ay * ay + az * az)) * RAD_TO_DEG; }
 float roll() { return atan2(ay, az) * RAD_TO_DEG; }
 
+void updateThermal() {
+  if (!amgOk || millis() - lastThermal < THERMAL_INTERVAL_MS)
+    return;
+  lastThermal = millis();
+  amg.readPixels(pixels);
+  maxTemp = pixels[0];
+  for (int i = 1; i < AMG88xx_PIXEL_ARRAY_SIZE; i++)
+    maxTemp = max(maxTemp, pixels[i]);
+}
+
 void setup() {
   pinMode(LEFT_IN1, OUTPUT);
   pinMode(LEFT_IN2, OUTPUT);
@@ -117,6 +137,8 @@ void setup() {
   // Sensors are optional: the robot still drives if they fail, and
   // /status reports null for their values.
   imuOk = IMU.begin();
+  amgOk = amg.begin();
+  updateThermal();
 
   if (WiFi.status() == WL_NO_MODULE) {
     // no wifi module. do not continue
@@ -169,7 +191,25 @@ void sendState(WiFiClient& client) {
   } else {
     s += ", \"pitch\": null, \"roll\": null, \"rollover_warning\": null";
   }
+  s += ", \"max_temp\": ";
+  s += amgOk ? String(maxTemp, 1) : String("null");
   s += " }";
+  respond(client, 200, "OK", s);
+}
+
+void sendThermal(WiFiClient& client) {
+  if (!amgOk) {
+    sendError(client, 503, "Service Unavailable");
+    return;
+  }
+  String s = "{ \"unit\": \"C\", \"width\": 8, \"height\": 8, \"pixels\": [";
+  s.reserve(512);
+  for (int i = 0; i < AMG88xx_PIXEL_ARRAY_SIZE; i++) {
+    if (i > 0)
+      s += ", ";
+    s += String(pixels[i], 2);
+  }
+  s += "] }";
   respond(client, 200, "OK", s);
 }
 
@@ -271,6 +311,9 @@ void handleClient(WiFiClient& client) {
   } else if (strcmp(path, "/status") == 0) {
     lastFeed = millis();
     sendState(client);
+  } else if (strcmp(path, "/thermal") == 0) {
+    lastFeed = millis();
+    sendThermal(client);
   } else {
     sendError(client, 404, "Not Found");
   }
@@ -282,6 +325,7 @@ void loop() {
   if (currentState == MOVING && millis() - lastFeed > WATCHDOG_MS)
     stop();
   updateImu();
+  updateThermal();
   WiFiClient client = server.available();
   if (client) {
     handleClient(client);
