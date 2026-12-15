@@ -103,42 +103,37 @@ void setup() {
   server.begin();
 }
 
-// Writes the status line and common headers. The body (if any) follows.
-void sendHeaders(WiFiClient& client, int code, const char* reason) {
-  client.print("HTTP/1.1 ");
-  client.print(code);
-  client.print(' ');
-  client.println(reason);
-  client.println("Access-Control-Allow-Origin: *");
-  client.println("Connection: close");
+// Sends a complete response in a single write. Every client.print is a
+// separate transfer to the WiFi module, so we avoid many small prints.
+// An empty body means no Content-Type (used for 204).
+void respond(WiFiClient& client, int code, const char* reason, const String& body) {
+  String r = String("HTTP/1.1 ") + code + ' ' + reason + "\r\n"
+             "Access-Control-Allow-Origin: *\r\n"
+             "Connection: close\r\n";
+  if (body.length() > 0)
+    r += "Content-Type: application/json\r\n";
+  r += "\r\n";
+  r += body;
+  client.print(r);
 }
 
 void sendError(WiFiClient& client, int code, const char* reason) {
-  sendHeaders(client, code, reason);
-  client.println("Content-type: application/json");
-  client.println();
-  client.println("{ \"ok\": false }");
+  respond(client, code, reason, "{ \"ok\": false }");
 }
 
+// Indexed by enum direction.
+const char* DIR_NAMES[] = { "left", "right", "forward", "backward" };
+
 void sendState(WiFiClient& client) {
-  sendHeaders(client, 200, "OK");
-  client.println("Content-type: application/json");
-  client.println();
-  client.print("{ \"ok\": true, ");
+  String s = "{ \"ok\": true, \"state\": ";
   if (currentState == STOPPED) {
-    client.println("\"state\": \"stopped\" }");
+    s += "\"stopped\"";
   } else {
-    client.print("\"state\": \"moving\", \"dir\": ");
-    switch (currentDirection) {
-    case LEFT: client.print("\"left\""); break;
-    case RIGHT: client.print("\"right\""); break;
-    case FORWARD: client.print("\"forward\""); break;
-    case BACKWARD: client.print("\"backward\""); break;
-    }
-    client.print(", \"speed\": ");
-    client.print(currentSpeed);
-    client.println(" }");
+    s += String("\"moving\", \"dir\": \"") + DIR_NAMES[currentDirection] +
+         "\", \"speed\": " + currentSpeed;
   }
+  s += " }";
+  respond(client, 200, "OK", s);
 }
 
 // Reads the first line of the request into buffer (null-terminated,
@@ -183,17 +178,15 @@ bool getParam(const char* query, const char* key, char* out, size_t outLen) {
 // GET /move?dir=<forward|backward|left|right>&speed=<0-255>
 void handleMove(WiFiClient& client, const char* query) {
   char value[16];
-  enum direction dir;
+  int dir = 0;
 
   if (!getParam(query, "dir", value, sizeof(value))) {
     sendError(client, 400, "Bad Request");
     return;
   }
-  if (strcmp(value, "forward") == 0) dir = FORWARD;
-  else if (strcmp(value, "backward") == 0) dir = BACKWARD;
-  else if (strcmp(value, "left") == 0) dir = LEFT;
-  else if (strcmp(value, "right") == 0) dir = RIGHT;
-  else {
+  while (dir < 4 && strcmp(value, DIR_NAMES[dir]) != 0)
+    dir++;
+  if (dir == 4) {
     sendError(client, 400, "Bad Request");
     return;
   }
@@ -202,7 +195,7 @@ void handleMove(WiFiClient& client, const char* query) {
   if (getParam(query, "speed", value, sizeof(value)))
     speed = constrain(atoi(value), 0, 255);
 
-  drive(dir, speed);
+  drive((enum direction)dir, speed);
   sendState(client);
 }
 
@@ -230,8 +223,7 @@ void handleClient(WiFiClient& client) {
 
   if (strcmp(path, "/ping") == 0) {
     lastFeed = millis();
-    sendHeaders(client, 204, "No Content");
-    client.println();
+    respond(client, 204, "No Content", "");
   } else if (strcmp(path, "/move") == 0) {
     lastFeed = millis();
     handleMove(client, query);
