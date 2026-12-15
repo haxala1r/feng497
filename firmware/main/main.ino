@@ -32,7 +32,7 @@ void setup() {
     while(true);
   }
   
-  status = WiFi.beginAP("RescueRobot", "12345678");
+  status = WiFi.beginAP(AP_SSID, AP_PASS);
   if (status != WL_AP_LISTENING) {
     // can't listen, do not continue
     while(true);
@@ -79,7 +79,7 @@ void handleClient(WiFiClient& client) {
   String s(buffer);
 
   int firstSpace = s.indexOf(' ');
-  int secondSpace = s.indexOf(' ', firstSpace);
+  int secondSpace = s.indexOf(' ', firstSpace + 1);
 
   if (firstSpace == -1 || secondSpace == -1)
     return;
@@ -88,7 +88,7 @@ void handleClient(WiFiClient& client) {
   if (path == "/stop") {
     stop();
     sendState(client);
-  } else if (path == "/state") {
+  } else if (path == "/status") {
     sendState(client);
   }
 }
