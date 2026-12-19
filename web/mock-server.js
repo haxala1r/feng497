@@ -1,8 +1,8 @@
-// Robotu taklit eden yerel sunucu. Ek paket gerekmez:
+// Local server that imitates the robot. No extra packages needed:
 //   node web/mock-server.js
-// Sonra tarayıcıda http://localhost:8080 adresini açın ve arayüzde
-// bağlantı olarak "Yerel sunucu"yu seçin.
-// Aynı zamanda web/ klasöründeki dosyaları da sunar.
+// Then open http://localhost:8080 in the browser and choose
+// "Local server" as the connection.
+// It also serves the files in the web/ folder.
 "use strict";
 const http = require("http");
 const fs = require("fs");
@@ -27,7 +27,7 @@ http.createServer((req, res) => {
     return;
   }
 
-  // Statik dosyalar (sadece web/ klasörü).
+  // Static files (web/ folder only).
   const file = path.join(__dirname, p === "/" ? "index.html" : path.normalize(p));
   if (!file.startsWith(__dirname) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     res.writeHead(404, { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" });
@@ -37,5 +37,5 @@ http.createServer((req, res) => {
   res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" });
   fs.createReadStream(file).pipe(res);
 }).listen(PORT, () => {
-  console.log(`Sahte robot hazır: http://localhost:${PORT}`);
+  console.log(`Mock robot ready: http://localhost:${PORT}`);
 });

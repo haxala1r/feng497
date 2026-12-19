@@ -35,7 +35,7 @@ button:hover { border-color: #3a454f; }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 select { appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 18px) 52%, calc(100% - 13px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
 
-/* Üst bar */
+/* Top bar */
 .top {
   position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between;
   flex-wrap: wrap; gap: 12px 20px; padding: 12px 24px;
@@ -72,7 +72,7 @@ select { appearance: none; padding-right: 34px; background-image: linear-gradien
 .check input { width: 17px; height: 17px; accent-color: var(--acc); }
 @keyframes blink { to { opacity: .35; } }
 
-/* Kartlar */
+/* Cards */
 main {
   display: grid; gap: 18px; padding: 20px 24px 32px; max-width: 1560px; margin: 0 auto;
   grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: auto 1fr;
@@ -104,7 +104,7 @@ main {
 .seg.full { display: flex; }
 .seg.full button { flex: 1; padding: 7px 2px; }
 
-/* Termal görüntü */
+/* Thermal image */
 .view { position: relative; aspect-ratio: 4 / 3; max-height: max(340px, calc(100vh - 210px)); width: 100%; background: #07090a; border-radius: 14px; overflow: hidden; }
 .view > img, .view > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .view > img { object-fit: cover; }
@@ -143,9 +143,9 @@ main {
 .legend { position: absolute; left: 50%; bottom: 18px; translate: -50% 0; width: min(320px, 70%); display: flex; align-items: center; gap: 8px; font-size: 12px; color: #c9d1d7; }
 .legend i { flex: 1; height: 6px; border-radius: 3px; }
 .view-msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--muted); background: rgba(7,9,10,.88); font-size: 16px; }
-/* Küçük not: görüntüyü ve uyarıları kapatmaz. */
+/* Small note: does not cover the image or the alerts. */
 .view-msg.note { inset: auto 0 44px; margin: 0 auto; width: fit-content; max-width: calc(100% - 32px); padding: 6px 12px; border-radius: 10px; color: #c9d1d7; background: rgba(7,9,10,.7); font-size: 13px; pointer-events: none; }
-/* Kamera yoksa termal görüntü büyük alanda. */
+/* Without a camera the thermal image fills the main view. */
 .view.nocam .pip { inset: 0; width: auto; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; opacity: 1; mix-blend-mode: normal; background: #07090a; }
 .view.nocam .pip-label { display: none; }
 .view.nocam .legend { display: flex; left: 50%; right: auto; bottom: 18px; translate: -50% 0; width: min(320px, 70%); font-size: 12px; }
@@ -153,7 +153,7 @@ main {
 /* Robot */
 .chip { padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; background: var(--card2); border: 1px solid var(--line); color: var(--muted); }
 .chip.moving { color: var(--ok); border-color: rgba(61,220,151,.4); background: rgba(61,220,151,.08); }
-/* Kartta kalan boşluğu robot çizimi doldurur. */
+/* The robot drawing fills the remaining space in the card. */
 .robot-card { display: flex; flex-direction: column; }
 .hero { width: 100%; display: block; flex: 1 1 140px; min-height: 120px; }
 .rubble { fill: #232a30; stroke: #39434c; stroke-width: 1.5; }
@@ -178,7 +178,7 @@ main {
 .arc.bad { stroke: rgba(255,77,79,.6); }
 .rb-body { fill: #8a959e; } .rb-leg { fill: #d3d9de; } .needle { stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; }
 
-/* Sürüş */
+/* Drive */
 .drive { display: grid; grid-template-columns: minmax(170px, 220px) minmax(0, 1fr); gap: 22px; align-items: center; }
 @media (max-width: 560px) { .drive { grid-template-columns: minmax(0, 1fr); justify-items: center; } .speed { width: 100%; } }
 .ring { width: 100%; max-width: 220px; touch-action: none; }
@@ -201,7 +201,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
 input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 4px solid var(--acc); cursor: pointer; }
 body.offline .drive-card { opacity: .45; pointer-events: none; }
 
-/* Sıcaklık */
+/* Temperature */
 .btn { font-weight: 600; font-size: 14px; }
 .btn:hover { background: #232b31; }
 .temp b { font-size: 42px; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
@@ -213,7 +213,7 @@ body.offline .drive-card { opacity: .45; pointer-events: none; }
 .spark-foot { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; margin-top: 6px; }
 .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: rgba(255,176,32,.35); margin-right: 6px; vertical-align: -1px; }
 
-/* Kayıt */
+/* Log */
 #log { list-style: none; margin: 0; padding: 0; max-height: 250px; overflow: auto; font-size: 13px; }
 #log li { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
 #log li:first-child { border-top: 0; }
@@ -228,11 +228,11 @@ body.offline .drive-card { opacity: .45; pointer-events: none; }
   .spot { width: 48px; height: 48px; }
 }
 
-/* ===== Stil seçenekleri ===== */
+/* ===== Style options ===== */
 .side { display: none; }
 .shell { display: block; }
 
-/* A ve B: açık, sade web sitesi görünümü */
+/* A and B: light, plain website look */
 :root[data-style=acik], :root[data-style=menu] {
   color-scheme: light;
   --bg: #f5f6f8; --card: #ffffff; --card2: #f3f4f6; --line: #e5e7eb;
@@ -265,7 +265,7 @@ body.offline .drive-card { opacity: .45; pointer-events: none; }
 :root[data-style=acik] button:hover, :root[data-style=menu] button:hover { border-color: #cbd0d6; }
 :root[data-style=acik] .estop:hover, :root[data-style=menu] .estop:hover { border-color: var(--bad); }
 
-/* B: sol yan menü (klasik web uygulaması düzeni) */
+/* B: left side menu (classic web app layout) */
 @media (min-width: 1100px) {
   :root[data-style=menu] .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); }
   :root[data-style=menu] .side {

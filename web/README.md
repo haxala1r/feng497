@@ -1,41 +1,41 @@
-# Operatör arayüzü
+# Operator interface
 
-Enkaz altındaki robotu süren operatör için tek sayfalık HTML/CSS/JS arayüz.
-Hiçbir kütüphane veya internet bağlantısı gerektirmez (robotun WiFi ağına bağlıyken internet yoktur).
+A single-page HTML/CSS/JS interface for the operator who drives the robot under rubble.
+It needs no libraries and no internet connection (there is no internet while connected to the robot's WiFi).
 
-| Dosya | Ne işe yarar |
+| File | Purpose |
 |---|---|
-| `index.html`, `style.css`, `app.js` | Arayüzün kendisi |
-| `mock-robot.js` | Robotu taklit eder (firmware ile aynı API). Arayüzün "Demo" modu bunu kullanır. |
-| `mock-server.js` | Aynı sahte robotu gerçek bir HTTP sunucusu olarak çalıştırır. |
+| `index.html`, `style.css`, `app.js` | The interface itself |
+| `mock-robot.js` | Imitates the robot (same API as the firmware). Used by the interface's "Demo" mode. |
+| `mock-server.js` | Runs the same mock robot as a real HTTP server. |
 
-## Mac'te çalıştırma
+## Running on a Mac
 
-**En kolayı (kurulum yok):** `web` klasöründeki `index.html` dosyasına çift tıkla. Tarayıcıda açılır, "Demo" modunda sahte robotla çalışır.
+**Easiest (nothing to install):** double-click `index.html` in the `web` folder. It opens in the browser and runs against the mock robot in "Demo" mode.
 
-**Gerçek HTTP istekleriyle test (Node.js gerekir):**
-1. https://nodejs.org adresinden LTS sürümünü indirip kur (bir kere).
-2. Terminal'i aç, proje klasörüne git: `cd ~/Downloads/feng497` (klasör nerede ise).
-3. `node web/mock-server.js` yaz. "Sahte robot hazır" yazısını görünce tarayıcıda `http://localhost:8080` aç.
-4. Sağ üstteki Bağlantı menüsünden "Yerel sunucu"yu seç. Kapatmak için Terminal'de `Ctrl + C`.
+**Testing with real HTTP requests (needs Node.js):**
+1. Download and install the LTS version from https://nodejs.org (once).
+2. Open Terminal and go to the project folder: `cd ~/Downloads/feng497` (wherever the folder is).
+3. Type `node web/mock-server.js`. When you see "Mock robot ready", open `http://localhost:8080` in the browser.
+4. Choose "Local server" from the connection menu at the top right. Press `Ctrl + C` in Terminal to stop it.
 
-**Gerçek robotla:** Mac'i `RescueRobot` WiFi ağına bağla (şifre firmware'de), sayfayı aç, "Gerçek robot" seç.
-Sayfa `https` bir siteden açılmamalı, tarayıcı `http://192.168.4.1` isteklerini engeller.
-Tarayıcı "yerel ağdaki cihazlara erişim" izni sorarsa izin ver.
+**With the real robot:** connect the Mac to the `RescueRobot` WiFi network (password is in the firmware), open the page and choose "Real robot".
+The page must not be opened from an `https` site, otherwise the browser blocks requests to `http://192.168.4.1`.
+If the browser asks for permission to access devices on the local network, allow it.
 
-## Robotla nasıl konuşur
+## How it talks to the robot
 
-1. Arduino kendi WiFi ağını açar (telefonun hotspot'u gibi). Bilgisayar bu ağa bağlanır, robotun adresi `192.168.4.1` olur.
-2. Arayüz robota normal bir web adresi ister gibi istek atar: `http://192.168.4.1/move?dir=forward&speed=180`.
-3. Arduino isteği okur, motorları çalıştırır ve cevap olarak kısa bir JSON metni gönderir: `{ "ok": true, "state": "moving", ... }`.
-4. Arayüz bunu her 150 ms'de bir tekrarlar: tuş basılıysa `/move`, bırakılınca `/stop`, diğer zamanlarda `/status`. Yaklaşık 0,6 saniyede bir de `/thermal` ile 8x8 sıcaklık tablosunu çeker.
-5. Güvenlik: Arduino yarım saniye hiç istek almazsa (bağlantı koptu demektir) motorları kendisi durdurur. Arayüz de bağlantı koparsa kırmızı uyarı gösterir.
+1. The Arduino opens its own WiFi network (like a phone hotspot). The computer joins it, and the robot's address is `192.168.4.1`.
+2. The interface sends requests as if opening a normal web address: `http://192.168.4.1/move?dir=forward&speed=180`.
+3. The Arduino reads the request, drives the motors and replies with a short JSON text: `{ "ok": true, "state": "moving", ... }`.
+4. The interface repeats this every 150 ms: `/move` while a key is held, `/stop` when it is released, `/status` otherwise. About every 0.6 seconds it also fetches the 8x8 temperature grid with `/thermal`.
+5. Safety: if the Arduino gets no request for half a second (the connection is lost), it stops the motors itself. The interface also shows a red alert when the connection drops.
 
-Kullanılan adresler ve cevaplar repodaki ana `README.md` "API Contract" bölümüyle birebir aynıdır.
+The addresses and responses match the "API Contract" section of the main `README.md` exactly.
 
-## Kısayollar ve uyarılar
+## Shortcuts and alerts
 
-- W A S D veya ok tuşları sürüş (basılı tut), Boşluk acil durdurma, 1/2/3 hız, K tespiti kaydet.
-- Uyarılar: bağlantı kopması, 45°'yi aşan eğim, 28-42 °C (olası canlı) ve 50 °C üstü. Eşikler `app.js` başında.
-- Ana ekran canlı kamera. Termal görüntü köşede küçük pencere, kameranın üstünde katman ya da kapalı olabilir. Kamera adresi girilmemişse termal görüntü büyük alanda gösterilir. Demo modunda robotun hareketine göre değişen sahte bir enkaz görüntüsü çizilir.
-- Ayarlar: görünüm, robot adresi, kamera yayını adresi (kamera Arduino'dan ayrı çalışır, MJPEG), termal görüntüyü aynalama.
+- W A S D or the arrow keys drive (hold), Space is the emergency stop, 1/2/3 set the speed, K saves a detection.
+- Alerts: lost connection, tilt above 45°, 28-42 °C (possible survivor) and above 50 °C. The thresholds are at the top of `app.js`.
+- The main view is the live camera. The thermal image can be a small window in the corner, an overlay on the camera, or off. If no camera address is set, the thermal image fills the main view. In demo mode a simulated rubble view is drawn that changes as the robot moves.
+- Settings: appearance, robot address, camera stream address (the camera runs separately from the Arduino, MJPEG), mirroring the thermal image.

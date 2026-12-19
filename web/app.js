@@ -1,16 +1,16 @@
-// Operatör arayüzü. Robotla konuşma şekli README.md'deki "API Contract"
-// bölümüyle ve firmware/main/main.ino ile birebir aynıdır.
+// Operator interface. It talks to the robot exactly as described in the
+// "API Contract" section of README.md and in firmware/main/main.ino.
 "use strict";
 {
-// ---- Ayarlar ----
+// ---- Settings ----
 const LOCAL_BASE = "http://localhost:8080"; // node web/mock-server.js
-const TICK_MS = 150;          // Watchdog 500 ms; README en az 250 ms'de bir istek istiyor.
-const THERMAL_EVERY = 4;      // Her 4 turda bir /thermal (yaklaşık 0,6 sn).
+const TICK_MS = 150;          // Watchdog is 500 ms; README asks for a request at least every 250 ms.
+const THERMAL_EVERY = 4;      // /thermal every 4th tick (about 0.6 s).
 const TIMEOUT_MS = 400;
-const HUMAN_MIN = 28, HUMAN_MAX = 42; // Olası insan vücut ısısı (enkaz/giysi altında düşer).
-const FIRE_MIN = 50;                  // Bunun üstü tehlikeli ısı.
-const SCALE_MIN = 20, SCALE_MAX = 40; // Isı haritası renk aralığı (°C).
-const T_LO = 18, T_HI = 48;           // Sıcaklık grafiğinin dikey aralığı.
+const HUMAN_MIN = 28, HUMAN_MAX = 42; // Possible human body heat (lower under rubble or clothes).
+const FIRE_MIN = 50;                  // Above this is dangerous heat.
+const SCALE_MIN = 20, SCALE_MAX = 40; // Heat map colour range (°C).
+const T_LO = 18, T_HI = 48;           // Vertical range of the temperature chart.
 
 const store = {
   get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
@@ -19,25 +19,25 @@ const store = {
 const $ = (id) => document.getElementById(id);
 const ui = {
   mode: store.get("mode", "demo"),
-  held: null,           // Basılı tutulan yön.
-  stopPending: false,   // Bir sonraki istekte /stop gönderilecek.
+  held: null,           // Direction being held.
+  stopPending: false,   // Send /stop on the next request.
   connected: null,
   rollover: false,
   heat: null,           // null | "human" | "fire"
   tick: 0,
-  px: null,             // Son termal kare (64 değer).
-  last: null,           // Son durum cevabı.
+  px: null,             // Latest thermal frame (64 values).
+  last: null,           // Latest state response.
   marks: 0,
 };
 const mock = createMockRobot();
 
-// ---- Robotla konuşma ----
+// ---- Talking to the robot ----
 function base() {
   if (ui.mode === "local") return LOCAL_BASE;
   return ($("robot-url").value.trim() || "http://192.168.4.1").replace(/\/+$/, "");
 }
 
-// Arduino aynı anda tek isteğe cevap verir, bu yüzden istekler sırayla atılır.
+// The Arduino answers one request at a time, so requests are sent in sequence.
 async function api(target) {
   if (ui.mode === "demo") {
     await new Promise((r) => setTimeout(r, 15 + Math.random() * 25));
@@ -59,9 +59,9 @@ async function tick() {
   try {
     let r;
     if (ui.stopPending) {
-      // Robot "durdum" diyene kadar /stop tekrar gönderilir. Hata olursa
-      // stopPending true kalır; yoksa /status istekleri watchdog'u besler
-      // ve robot gitmeye devam edebilir.
+      // Keep sending /stop until the robot confirms it. On failure
+      // stopPending stays true; otherwise /status requests would feed the
+      // watchdog and the robot could keep driving.
       r = await api("/stop");
       if (r.status === 200) ui.stopPending = false;
     } else if (ui.held) {
@@ -82,8 +82,8 @@ async function tick() {
   setTimeout(tick, Math.max(0, TICK_MS - (performance.now() - t0)));
 }
 
-// ---- Sürüş ----
-const DIR_TR = { forward: "İleri", backward: "Geri", left: "Sola dönüyor", right: "Sağa dönüyor" };
+// ---- Driving ----
+const DIR_TR = { forward: "Forward", backward: "Backward", left: "Turning left", right: "Turning right" };
 const KEYS = {
   ArrowUp: "forward", KeyW: "forward", ArrowDown: "backward", KeyS: "backward",
   ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
@@ -111,7 +111,7 @@ function emergencyStop() {
     $(id).classList.add("hit");
     setTimeout(() => $(id).classList.remove("hit"), 150);
   }
-  log("Acil durdurma", "danger");
+  log("Emergency stop", "danger");
 }
 function setSpeed(v) {
   $("speed").value = v;
@@ -139,19 +139,19 @@ document.addEventListener("keydown", (e) => {
   if (KEYS[e.code]) { e.preventDefault(); startDrive(KEYS[e.code]); }
 });
 document.addEventListener("keyup", (e) => { if (KEYS[e.code]) endDrive(KEYS[e.code]); });
-// Pencereden çıkılırsa tuş bırakılmış sayılmaz; güvenlik için durdur.
+// Leaving the window does not count as releasing a key; stop to be safe.
 window.addEventListener("blur", () => endDrive());
 
-// ---- Durum gösterimi ----
+// ---- State display ----
 const isNum = (v) => typeof v === "number";
-const deg = (v) => (isNum(v) ? `${v > 0 ? "+" : ""}${v.toFixed(1)}°` : "sensör yok");
+const deg = (v) => (isNum(v) ? `${v > 0 ? "+" : ""}${v.toFixed(1)}°` : "no sensor");
 
 function showState(s) {
   ui.last = s;
   const moving = s.state === "moving";
-  $("st-chip").textContent = moving ? DIR_TR[s.dir] : "Durdu";
+  $("st-chip").textContent = moving ? DIR_TR[s.dir] : "Stopped";
   $("st-chip").className = "chip" + (moving ? " moving" : "");
-  // Yandan çizimde C bacaklar hareket yönüne göre döner.
+  // In the side view the C legs spin with the drive direction.
   const hero = document.querySelector(".hero");
   hero.classList.toggle("fwd", moving && s.dir === "forward");
   hero.classList.toggle("rev", moving && s.dir === "backward");
@@ -160,14 +160,14 @@ function showState(s) {
 
   $("pitch").textContent = deg(s.pitch);
   $("roll").textContent = deg(s.roll);
-  // Burun yukarı = pozitif pitch; ön taraf sağda çizili, zemine değdiği yerden döner.
+  // Nose up = positive pitch; the front is drawn on the right and pivots where it touches the ground.
   $("rb").setAttribute("transform", `rotate(${-(s.pitch || 0)} 0 66)`);
   $("roll-g").setAttribute("transform", `rotate(${s.roll || 0})`);
   document.querySelector(".stats").classList.toggle("danger", !!s.rollover_warning);
   hero.classList.toggle("danger", !!s.rollover_warning);
   if (!!s.rollover_warning !== ui.rollover) {
     ui.rollover = !!s.rollover_warning;
-    log(ui.rollover ? `Devrilme riski (${deg(s.pitch)} / ${deg(s.roll)})` : "Eğim normale döndü", ui.rollover ? "danger" : "ok");
+    log(ui.rollover ? `Rollover risk (${deg(s.pitch)} / ${deg(s.roll)})` : "Tilt back to normal", ui.rollover ? "danger" : "ok");
   }
 
   const t = s.max_temp;
@@ -177,20 +177,20 @@ function showState(s) {
   let heat = null;
   if (isNum(t) && t >= FIRE_MIN) heat = "fire";
   else if (isNum(t) && t >= HUMAN_MIN && t <= HUMAN_MAX) heat = "human";
-  $("temp-note").textContent = !isNum(t) ? "Termal kamera yok"
-    : heat === "human" ? "Olası canlı"
-    : heat === "fire" ? "Tehlikeli sıcaklık"
-    : "En sıcak nokta";
+  $("temp-note").textContent = !isNum(t) ? "No thermal camera"
+    : heat === "human" ? "Possible survivor"
+    : heat === "fire" ? "Dangerous heat"
+    : "Hottest spot";
   document.querySelector(".temp-card").className = "card temp-card " + (heat || "");
   if (heat !== ui.heat) {
     ui.heat = heat;
-    if (heat === "human") log(`Olası canlı: ${t.toFixed(1)} °C`, "warn");
-    if (heat === "fire") log(`Tehlikeli ısı: ${t.toFixed(1)} °C`, "danger");
+    if (heat === "human") log(`Possible survivor: ${t.toFixed(1)} °C`, "warn");
+    if (heat === "fire") log(`Dangerous heat: ${t.toFixed(1)} °C`, "danger");
   }
   renderBanner();
 }
 
-// Sıcak noktanın görüntüdeki yeri: sütun 0-7 (soldan sağa).
+// Where the hot spot is in the image: column 0-7 (left to right).
 function hotspot() {
   if (!ui.px) return null;
   let i = 0;
@@ -199,17 +199,17 @@ function hotspot() {
   if ($("mirror").checked) c = 7 - c;
   return { r: Math.floor(i / 8), c, t: ui.px[i] };
 }
-const side = (c) => (c <= 2 ? "solda" : c >= 5 ? "sağda" : "tam önde");
+const side = (c) => (c <= 2 ? "on the left" : c >= 5 ? "on the right" : "straight ahead");
 
 function renderBanner() {
   const b = $("banner");
   let text = "", cls = "";
-  if (ui.connected === false) { text = "Bağlantı yok. Robot kendiliğinden durur."; cls = "danger"; }
-  else if (ui.rollover) { text = "Devrilme riski: eğim 45°'yi aştı. Geri çekil."; cls = "danger"; }
-  else if (ui.heat === "fire") { text = "Çok yüksek sıcaklık. Yaklaşma."; cls = "danger"; }
+  if (ui.connected === false) { text = "No connection. The robot stops on its own."; cls = "danger"; }
+  else if (ui.rollover) { text = "Rollover risk: tilt above 45°. Back off."; cls = "danger"; }
+  else if (ui.heat === "fire") { text = "Very high temperature. Keep away."; cls = "danger"; }
   else if (ui.heat === "human") {
     const h = hotspot();
-    text = `Olası canlı${h ? ", " + side(h.c) : ""}`; cls = "human";
+    text = `Possible survivor${h ? ", " + side(h.c) : ""}`; cls = "human";
   }
   b.textContent = text;
   b.className = "banner " + cls + (text ? "" : " hidden");
@@ -220,15 +220,15 @@ function setConnected(on, ms) {
   if (on === ui.connected) return;
   ui.connected = on;
   $("link").className = "pill " + (on ? "on" : "off");
-  $("link-text").textContent = on ? "Bağlı" : "Bağlantı yok";
+  $("link-text").textContent = on ? "Connected" : "No connection";
   document.body.classList.toggle("offline", !on);
-  log(on ? "Bağlandı" : "Bağlantı koptu", on ? "ok" : "danger");
+  log(on ? "Connected" : "Connection lost", on ? "ok" : "danger");
   if (!on) endDrive();
   renderBanner();
   viewMessage();
 }
 
-// ---- Termal görüntü ----
+// ---- Thermal image ----
 const STOPS = [
   [0, [12, 10, 40]], [0.25, [84, 24, 124]], [0.5, [200, 44, 84]],
   [0.75, [246, 142, 22]], [1, [255, 248, 196]],
@@ -250,8 +250,8 @@ $("leg-max").textContent = `${SCALE_MAX}°`;
 
 const small = document.createElement("canvas");
 small.width = small.height = 64;
-// Termal kamera 60°, video kamerası yaklaşık 70° görür. Sıcak noktayı kamera
-// görüntüsünde doğru yere koymak için bu oranı kullanırız.
+// The thermal camera sees 60°, the video camera about 70°. This ratio puts
+// the hot spot in the right place on the camera image.
 const THERMAL_FOV = 60, CAM_FOV = 70;
 function drawThermal() {
   const cv = $("thermal"), box = $("pip"), dpr = window.devicePixelRatio || 1;
@@ -267,7 +267,7 @@ function drawThermal() {
 
   const mirror = $("mirror").checked;
   const at = (r, c) => px[Math.min(7, r) * 8 + (mirror ? 7 - Math.min(7, c) : Math.min(7, c))];
-  // 8x8'i 64x64'e çift doğrusal büyüt, sonra ekrana yumuşatarak çiz.
+  // Scale 8x8 up to 64x64 bilinearly, then draw it smoothed.
   const img = small.getContext("2d").createImageData(64, 64);
   for (let y = 0; y < 64; y++) {
     const fy = (y / 63) * 7, r = Math.floor(fy), dy = fy - r;
@@ -280,7 +280,7 @@ function drawThermal() {
     }
   }
   small.getContext("2d").putImageData(img, 0, 0);
-  // Üstünde modunda termal, kameradaki karşılık gelen alana oturtulur.
+  // In overlay mode the thermal image covers the matching area of the camera.
   const overlay = $("view").dataset.pip === "overlay" && !noCamera();
   const k = overlay ? THERMAL_FOV / CAM_FOV : 1;
   const SW = W * k, SH = overlay ? H * k * (4 / 3) * (3 / 4) : H;
@@ -299,7 +299,7 @@ function drawThermal() {
     }
   }
 
-  // Sıcak noktayı ana kamera görüntüsünde işaretle.
+  // Mark the hot spot on the main camera image.
   const h = hotspot(), spot = $("spot");
   const show = h && h.t >= HUMAN_MIN;
   spot.classList.toggle("hidden", !show);
@@ -314,21 +314,21 @@ new ResizeObserver(drawThermal).observe($("pip"));
 $("show-values").addEventListener("change", drawThermal);
 $("mirror").addEventListener("change", () => { store.set("mirror", $("mirror").checked ? "1" : "0"); drawThermal(); });
 
-// Kamera adresi yoksa termal görüntü büyük alanı kaplar (style.css: .nocam).
+// Without a camera address the thermal image fills the main view (style.css: .nocam).
 const noCamera = () => ui.mode !== "demo" && !$("cam-url").value.trim();
 
-// Bağlantı yoksa görüntüyü kapatan mesaj; kamera yoksa altta küçük bir not.
+// No connection: a message covers the view. No camera: a small note at the bottom.
 function viewMessage() {
   const m = $("view-msg");
   let text = "";
-  if (ui.connected === false) text = "Bağlantı yok. Robot kendiliğinden durur.";
-  else if (noCamera()) text = "Kamera adresi yok, Ayarlar'dan ekle";
+  if (ui.connected === false) text = "No connection. The robot stops on its own.";
+  else if (noCamera()) text = "No camera address, add one in Settings";
   m.textContent = text;
   m.classList.toggle("note", ui.connected !== false);
   m.classList.toggle("hidden", !text);
 }
 
-// ---- Termal pencere modu ----
+// ---- Thermal window mode ----
 function setPip(v) {
   if (!["corner", "overlay", "off"].includes(v)) v = "corner";
   $("view").dataset.pip = v;
@@ -338,10 +338,10 @@ function setPip(v) {
 }
 document.querySelectorAll("#pipmode button").forEach((b) => b.addEventListener("click", () => setPip(b.dataset.pip)));
 
-// ---- Kamera ----
-// Gerçek robotta görüntü, kamera modülünün MJPEG yayınından <img> ile gelir
-// (Arduino'dan değil). Demo modunda robotun konumuna göre sahte bir enkaz
-// görüntüsü çizilir.
+// ---- Camera ----
+// On the real robot the picture comes from the camera module's MJPEG stream
+// through <img> (not from the Arduino). In demo mode a simulated rubble view
+// is drawn from the robot's position.
 function setCam() {
   const url = $("cam-url").value.trim();
   store.set("cam", url);
@@ -349,18 +349,18 @@ function setCam() {
   $("camsim").classList.toggle("hidden", real);
   $("cam").classList.toggle("hidden", !real || !url);
   $("view").classList.toggle("nocam", noCamera());
-  $("cam-state").textContent = !real ? "DEMO" : url ? "CANLI" : "TERMAL";
+  $("cam-state").textContent = !real ? "DEMO" : url ? "LIVE" : "THERMAL";
   if (real && url) $("cam").src = url; else $("cam").removeAttribute("src");
   viewMessage();
 }
 $("cam-url").addEventListener("change", setCam);
 $("robot-url").addEventListener("change", () => store.set("robot", $("robot-url").value.trim()));
 
-// Basit, tekrarlanabilir rastgele sayı üretici (her açılışta aynı enkaz).
+// Simple repeatable random number generator (same rubble on every load).
 function rng(seed) { return () => ((seed = (seed * 16807) % 2147483647) / 2147483647); }
 const DEBRIS = (() => {
   const R = rng(42), list = [];
-  // Başlangıç noktası ile kazazede arasındaki koridoru boş bırak.
+  // Keep the corridor between the start and the victim clear.
   const tx = 3.5, ty = 1;
   const nearPath = (x, y) => {
     const t = Math.max(0, Math.min(1, (x * tx + y * ty) / (tx * tx + ty * ty)));
@@ -401,7 +401,7 @@ function drawCamSim() {
   ctx.translate(W / 2, H / 2);
   ctx.rotate((-p.roll * Math.PI) / 180);
   ctx.translate(-W / 2, -H / 2);
-  // Toz bulutu (gökyüzü) ve zemin.
+  // Dust cloud (sky) and ground.
   let g = ctx.createLinearGradient(0, -H, 0, horizon);
   g.addColorStop(0, "#3d3833"); g.addColorStop(1, "#a59886");
   ctx.fillStyle = g; ctx.fillRect(-W, -H, W * 3, horizon + H);
@@ -444,45 +444,45 @@ function drawCamSim() {
   }
   ctx.restore();
 
-  // Hafif kumlanma, gerçek kamera hissi için.
+  // Light grain, to feel like a real camera.
   ctx.fillStyle = "rgba(255,255,255,.025)";
   for (let i = 0; i < 120; i++) ctx.fillRect(Math.random() * W, Math.random() * H, 2, 2);
 }
 
-// Enkaz altında kısmen görünen bir kazazede: baş, omuz ve uzanan bir kol.
+// A victim partly visible under rubble: head, shoulder and a reaching arm.
 function drawVictim(ctx, x, y, s, f, fog) {
   const u = s * 0.1; // 10 cm
   ctx.save();
   ctx.translate(x, y);
-  ctx.fillStyle = fog([60, 82, 120], f);          // giysi
+  ctx.fillStyle = fog([60, 82, 120], f);          // clothes
   ctx.beginPath(); ctx.ellipse(0, -u * 1.2, u * 3.2, u * 1.4, -0.1, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = fog([196, 150, 120], f);        // ten
+  ctx.fillStyle = fog([196, 150, 120], f);        // skin
   ctx.beginPath(); ctx.arc(-u * 3.6, -u * 1.8, u * 1.15, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = fog([196, 150, 120], f); ctx.lineWidth = u * 0.8; ctx.lineCap = "round";
   ctx.beginPath(); ctx.moveTo(-u * 2.2, -u * 0.6); ctx.lineTo(-u * 4.2, u * 0.6); ctx.lineTo(-u * 5.6, u * 0.4); ctx.stroke();
-  ctx.fillStyle = fog([118, 112, 104], f);        // üstündeki beton parçası
+  ctx.fillStyle = fog([118, 112, 104], f);        // concrete slab on top
   ctx.beginPath(); ctx.moveTo(-u * 1.5, -u * 3.4); ctx.lineTo(u * 4.8, -u * 2.6); ctx.lineTo(u * 5.4, u * 0.4); ctx.lineTo(-u * 1.2, u * 0.6); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
 requestAnimationFrame(drawCamSim);
 
-// ---- Tespit kaydı ----
+// ---- Saving detections ----
 function markDetection() {
   const s = ui.last, h = hotspot();
   ui.marks++;
-  const parts = [`Tespit #${ui.marks}`];
+  const parts = [`Detection #${ui.marks}`];
   if (s && isNum(s.max_temp)) parts.push(`${s.max_temp.toFixed(1)} °C`);
   if (h) parts.push(side(h.c));
-  if (s && isNum(s.pitch)) parts.push(`eğim ${deg(s.pitch)} / ${deg(s.roll)}`);
+  if (s && isNum(s.pitch)) parts.push(`tilt ${deg(s.pitch)} / ${deg(s.roll)}`);
   log(parts.join(", "), "warn");
 }
 $("mark").addEventListener("click", markDetection);
 
-// ---- Olay kaydı ----
+// ---- Event log ----
 function log(text, kind = "") {
   const li = document.createElement("li");
   const time = document.createElement("time");
-  time.textContent = new Date().toLocaleTimeString("tr-TR");
+  time.textContent = new Date().toLocaleTimeString("en-GB");
   const span = document.createElement("span");
   span.className = kind;
   span.textContent = text;
@@ -491,7 +491,7 @@ function log(text, kind = "") {
   while ($("log").children.length > 100) $("log").lastChild.remove();
 }
 
-// ---- Bağlantı modu ----
+// ---- Connection mode ----
 function setMode(m) {
   ui.mode = m;
   store.set("mode", m);
@@ -499,7 +499,7 @@ function setMode(m) {
   $("demo-tools").classList.toggle("hidden", m !== "demo");
   ui.connected = null;
   ui.px = null;
-  log(`Mod: ${$("mode").selectedOptions[0].textContent}`);
+  log(`Mode: ${$("mode").selectedOptions[0].textContent}`);
   setCam();
 }
 $("mode").addEventListener("change", () => { endDrive(); setMode($("mode").value); });
@@ -507,7 +507,7 @@ const syncFail = () => mock.setSensors(!$("fail-imu").checked, !$("fail-amg").ch
 $("fail-imu").addEventListener("change", syncFail);
 $("fail-amg").addEventListener("change", syncFail);
 
-// ---- Sıcaklık grafiği (son 60 sn) ----
+// ---- Temperature chart (last 60 s) ----
 const hist = [];
 const HIST_MS = 60000;
 function pushTemp(t) {
@@ -522,7 +522,7 @@ function pushTemp(t) {
   $("spark-line").setAttribute("d", "M" + pts.join(" L"));
 }
 
-// ---- Ayarlar ----
+// ---- Settings ----
 $("gear").addEventListener("click", (e) => {
   e.stopPropagation();
   const open = $("settings").classList.toggle("hidden") === false;
@@ -532,7 +532,7 @@ document.addEventListener("click", (e) => {
   if (!$("settings").contains(e.target)) { $("settings").classList.add("hidden"); $("gear").setAttribute("aria-expanded", false); }
 });
 
-// ---- Görünüm (stil) seçimi ----
+// ---- Appearance (style) choice ----
 const STYLES = ["acik", "menu", "koyu"];
 function setStyle(v) {
   if (!STYLES.includes(v)) v = "acik";
@@ -546,10 +546,10 @@ document.querySelectorAll(".side a").forEach((a) => a.addEventListener("click", 
   document.querySelectorAll(".side a").forEach((x) => x.classList.toggle("on", x === a));
   document.querySelector("." + a.dataset.go).scrollIntoView({ behavior: "smooth", block: "start" });
 }));
-// Ekran görüntüsü için: index.html#acik, #menu veya #koyu
+// For screenshots: index.html#acik, #menu or #koyu
 setStyle(STYLES.includes(location.hash.slice(1)) ? location.hash.slice(1) : store.get("style", "acik"));
 
-// ---- Başlangıç ----
+// ---- Start ----
 $("robot-url").value = store.get("robot", "http://192.168.4.1");
 $("cam-url").value = store.get("cam", "");
 $("mirror").checked = store.get("mirror", "0") === "1";

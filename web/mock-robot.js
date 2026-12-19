@@ -1,10 +1,11 @@
-// Sahte robot: firmware/main/main.ino ile aynı API'yi taklit eder.
-// Hem tarayıcıda (arayüzün "Demo" modu) hem de Node'da (mock-server.js)
-// kullanılır. Robot fiziksel olarak olmadığı için sunumda bu kullanılır.
+// Mock robot: imitates the same API as firmware/main/main.ino.
+// Used both in the browser (the interface's "Demo" mode) and in Node
+// (mock-server.js), so the interface can be shown without the robot.
 //
-// Basit bir dünya simülasyonu var: robot bir enkaz alanında ilerliyor,
-// zeminin eğimi konuma göre değişiyor ve alanda bir "kazazede" (sıcak
-// nokta) var. Robot ona doğru döndükçe termal kamerada belirginleşir.
+// It has a simple world simulation: the robot moves through a rubble field,
+// the ground slope changes with position, and there is a "victim" (a hot
+// spot). It shows up more clearly on the thermal camera as the robot turns
+// towards it.
 (function (root) {
   "use strict";
 
@@ -23,15 +24,15 @@
       speed: DEFAULT_SPEED,
       lastFeed: now(),
       lastUpdate: now(),
-      // Konum (metre) ve yön (radyan, 0 = +x yönü).
+      // Position (metres) and heading (radians, 0 = +x).
       x: 0, y: 0, heading: 0,
       imuOk: options.imuOk !== false,
       amgOk: options.amgOk !== false,
-      // Kazazedenin konumu.
+      // Position of the victim.
       target: options.target || { x: 3.5, y: 1 },
     };
 
-    // Zemin eğimi: konuma bağlı yumuşak tepeler. Yer yer 45°'yi aşar.
+    // Ground slope: smooth hills that depend on position. Goes above 45° in places.
     function slopeAt(x, y) {
       return {
         pitch: 52 * Math.sin(x * 0.55) * Math.cos(y * 0.3),
@@ -44,12 +45,12 @@
       var dt = Math.min((t - s.lastUpdate) / 1000, 1);
       s.lastUpdate = t;
 
-      // Firmware'deki watchdog: 500 ms istek yoksa dur.
+      // Same watchdog as the firmware: stop after 500 ms without a request.
       if (s.state === "moving" && t - s.lastFeed > WATCHDOG_MS) stop();
 
       if (s.state === "moving") {
-        var v = (s.speed / 255) * 0.5;      // en hızlı 0.5 m/s
-        var w = (s.speed / 255) * 1.6;      // en hızlı 1.6 rad/s dönüş
+        var v = (s.speed / 255) * 0.5;      // at most 0.5 m/s
+        var w = (s.speed / 255) * 1.6;      // at most 1.6 rad/s turning
         if (s.dir === "forward" || s.dir === "backward") {
           var sign = s.dir === "forward" ? 1 : -1;
           s.x += Math.cos(s.heading) * v * dt * sign;
@@ -69,7 +70,7 @@
 
     function tilt() {
       var g = slopeAt(s.x, s.y);
-      // Zeminin eğimini robotun yönüne göre pitch/roll'a çevir.
+      // Turn the ground slope into pitch/roll for the robot's heading.
       var c = Math.cos(s.heading), si = Math.sin(s.heading);
       var vib = s.state === "moving" ? 1.5 : 0.3;
       return {
@@ -78,7 +79,7 @@
       };
     }
 
-    // AMG8833: 8x8, yaklaşık 60° görüş açısı. Satır satır, sol üstten.
+    // AMG8833: 8x8, about 60° field of view. Row by row, from the top left.
     function thermalPixels() {
       var px = [];
       var dx = s.target.x - s.x, dy = s.target.y - s.y;
@@ -86,7 +87,7 @@
       var bearing = Math.atan2(dy, dx) - s.heading;
       bearing = Math.atan2(Math.sin(bearing), Math.cos(bearing));
       var fov = Math.PI / 3;
-      // Kazazedenin görüntüdeki sütunu (0..7). Sola doğru = küçük sütun.
+      // Column of the victim in the image (0..7). Further left = smaller column.
       var col = 3.5 - (bearing / (fov / 2)) * 4;
       var size = Math.max(0.6, Math.min(3.5, 3 / Math.max(dist, 0.4)));
       var peak = 35.5 - Math.min(dist, 8) * 1.1;
@@ -94,7 +95,7 @@
       var t = now() / 1000;
       for (var r = 0; r < 8; r++) {
         for (var c = 0; c < 8; c++) {
-          // Enkaz zemini: 21-25 °C arası, hafif dalgalı.
+          // Rubble floor: 21-25 °C, slightly uneven.
           var base = 22.5 + 1.2 * Math.sin(c * 0.9 + s.x) * Math.cos(r * 0.7 + s.y)
                    + (r / 7) * 0.8 + (Math.random() - 0.5) * 0.4
                    + 0.2 * Math.sin(t + r + c);
@@ -141,7 +142,7 @@
     }
 
     // "/move?dir=forward&speed=200" -> { status, body }
-    // body null ise cevap gövdesizdir (204).
+    // A null body means a response without a body (204).
     function handle(target) {
       update();
       var i = target.indexOf("?");
@@ -182,13 +183,13 @@
 
     return {
       handle: handle,
-      // Demo kamera görüntüsü için robotun konumu (gerçek robotta yok).
+      // Robot pose for the demo camera view (not on the real robot).
       pose: function () {
         update();
         var a = s.imuOk ? tilt() : { pitch: 0, roll: 0 };
         return { x: s.x, y: s.y, heading: s.heading, target: s.target, pitch: a.pitch, roll: a.roll, moving: s.state === "moving" };
       },
-      // Sunumda sensör arızası göstermek için.
+      // To show a sensor failure in a presentation.
       setSensors: function (imuOk, amgOk) { s.imuOk = imuOk; s.amgOk = amgOk; },
     };
   }
