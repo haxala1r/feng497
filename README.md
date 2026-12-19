@@ -28,9 +28,7 @@ Two DRV8833 drivers, one per side. On each driver AIN1/BIN1 and AIN2/BIN2 are ti
 | Right IN2 (AIN2+BIN2) | D10 |
 | nSLEEP (both drivers) | D4 |
 
-If a side turns the wrong way, swap that side's motor leads (or IN1/IN2).
-
-The AMG8833 connects to the I2C pins (A4 = SDA, A5 = SCL) alongside the built-in IMU; their addresses (0x69 and 0x6A) do not clash. Pitch and roll assume the board is mounted flat; adjust `pitch()`/`roll()` in the sketch otherwise.
+The AMG8833 connects to the I2C pins (A4 = SDA, A5 = SCL) alongside the built-in IMU; their addresses (0x69 and 0x6A) do not clash. Pitch and roll assume the board is mounted flat.
 
 ## Building
 
