@@ -8,6 +8,9 @@
 #define AP_SSID "RescueRobot"
 #define AP_PASS "12345678"
 #define DEFAULT_SPEED 180
+// left/right drive forward in an arc: the inner side runs at this
+// percentage of the outer side's speed (0 = pivot on the inner side).
+#define TURN_INNER_PCT 50
 
 // Failsafe: stop if no valid request arrives within this time.
 #define WATCHDOG_MS 500
@@ -90,8 +93,8 @@ void drive(enum direction dir, int speed) {
   switch (dir) {
   case FORWARD:  left =  speed; right =  speed; break;
   case BACKWARD: left = -speed; right = -speed; break;
-  case LEFT:     left = -speed; right =  speed; break;
-  case RIGHT:    left =  speed; right = -speed; break;
+  case LEFT:     left = speed * TURN_INNER_PCT / 100; right = speed; break;
+  case RIGHT:    left = speed; right = speed * TURN_INNER_PCT / 100; break;
   }
   digitalWrite(NSLEEP_PIN, HIGH);
   setSide(LEFT_IN1, LEFT_IN2, left);

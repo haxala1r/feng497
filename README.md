@@ -48,7 +48,7 @@ Base URL: `http://192.168.4.1`
 ### 1. Drive Control
 `GET /move?dir=<direction>&speed=<0-255>`
 
-Controls the four wheels via the two motor drivers. Valid values for `dir` are `forward`, `backward`, `left`, and `right`. The `speed` parameter is optional and defaults to `180`; values outside 0-255 are clamped. A missing or invalid `dir` returns `400` with `{ "ok": false }`. Unknown paths return `404`.
+Controls the four wheels via the two motor drivers. Valid values for `dir` are `forward`, `backward`, `left`, and `right`. The `speed` parameter is optional and defaults to `180`; values outside 0-255 are clamped. `left` and `right` drive forward in an arc: the inner side runs at `TURN_INNER_PCT` (default 50%) of `speed`. A missing or invalid `dir` returns `400` with `{ "ok": false }`. Unknown paths return `404`.
 
 Response (200 OK):
 ```json
